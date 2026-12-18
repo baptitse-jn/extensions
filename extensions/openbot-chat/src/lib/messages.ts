@@ -12,6 +12,26 @@ export function sentMessageHud(agentName: string): string {
   return `Message sent to ${agentName}`;
 }
 
+const DRAFT_PREVIEW_LIMIT = 72;
+
+function draftPreview(value: string): string {
+  const plain = value.replace(/\s+/g, " ").trim();
+  if (!plain) return "this message";
+  if (plain.length <= DRAFT_PREVIEW_LIMIT) return plain;
+  return `${plain.slice(0, DRAFT_PREVIEW_LIMIT - 1).trimEnd()}…`;
+}
+
+/** Section subtitle for Chat with OpenBot. A drafted message says that Enter sends it. */
+export function chatSectionSubtitle(input: { agentCount: number; draft: string }): string {
+  const trimmed = input.draft.trim();
+  if (!trimmed) {
+    const label = input.agentCount === 1 ? "agent" : "agents";
+    return `${input.agentCount} ${label}`;
+  }
+
+  return `Enter sends "${draftPreview(trimmed)}"`;
+}
+
 export type IssueCopy = {
   title: string;
   message: string;

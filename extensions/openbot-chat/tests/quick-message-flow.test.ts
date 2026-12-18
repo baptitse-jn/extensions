@@ -9,14 +9,11 @@ const agents = [
   { id: "agent-ada", name: "Ada", routines: [] },
 ];
 
-async function run(
-  options: Parameters<typeof fakeClient>[0] & { message?: string; argumentAgent?: string; defaultAgent?: string }
-) {
+async function run(options: Parameters<typeof fakeClient>[0] & { message?: string; defaultAgent?: string }) {
   const client = fakeClient(options);
   const store = memoryStore();
   const result = await performQuickMessage({
     message: options.message ?? "Ship the note",
-    argumentAgent: options.argumentAgent,
     defaultAgent: options.defaultAgent,
     client,
     store,
@@ -39,11 +36,14 @@ describe("performQuickMessage", () => {
     assert.equal(first.client.posts[0].agentId, "agent-zoe");
   });
 
-  it("sends to the agent named in the argument", async () => {
-    const { result, client } = await run({ agents, argumentAgent: "Zoe", defaultAgent: "Ada" });
-    assert.equal(result.ok && result.agentName, "Zoe");
-    assert.equal(client.posts.length, 1);
-    assert.equal(client.posts[0].text, "Ship the note");
+  it("sends nothing when the message is blank", async () => {
+    const blank = await run({ agents, message: "   ", defaultAgent: "Ada" });
+    assert.deepEqual(blank.result, { ok: false, issue: "empty-message" });
+    assert.equal(blank.client.posts.length, 0);
+
+    const empty = await run({ agents, message: "", defaultAgent: "Zoe" });
+    assert.deepEqual(empty.result, { ok: false, issue: "empty-message" });
+    assert.equal(empty.client.posts.length, 0);
   });
 
   it("records the message locally without the token", async () => {
@@ -55,13 +55,13 @@ describe("performQuickMessage", () => {
     assert.equal(snapshot.includes("local-test-token-value"), false);
   });
 
-  it("does not send when the agent is unknown or nobody is authorized", async () => {
-    const missing = await run({ agents, argumentAgent: "Rex" });
+  it("does not send when the default agent is unknown or nobody is authorized", async () => {
+    const missing = await run({ agents, defaultAgent: "Rex" });
     assert.deepEqual(missing.result, { ok: false, issue: "agent-not-found" });
     assert.equal(missing.client.posts.length, 0);
     assert.equal(missing.store.snapshot(), undefined);
 
-    const none = await run({ agents: [], argumentAgent: "Ada" });
+    const none = await run({ agents: [], defaultAgent: "Ada" });
     assert.deepEqual(none.result, { ok: false, issue: "no-authorized-agent" });
     assert.equal(none.client.posts.length, 0);
   });

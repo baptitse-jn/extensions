@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { COPY, describeIssue, sentMessageHud } from "../src/lib/messages";
+import { chatSectionSubtitle, COPY, describeIssue, sentMessageHud } from "../src/lib/messages";
 import { renderPending } from "../src/lib/markdown";
 import { needsYou } from "../src/lib/parsers";
 import { pollDelivery } from "../src/lib/poll-delivery";
@@ -21,6 +21,18 @@ describe("visible copy", () => {
     assert.equal(describeIssue("no-authorized-agent").title, "No agent allows Local scripts");
     assert.equal(sentMessageHud("Ada"), "Message sent to Ada");
     assert.equal(COPY.needsYou, "Needs You");
+  });
+
+  it("says Enter sends a drafted chat message", () => {
+    assert.equal(chatSectionSubtitle({ agentCount: 2, draft: "" }), "2 agents");
+    assert.equal(chatSectionSubtitle({ agentCount: 1, draft: "   " }), "1 agent");
+    assert.equal(chatSectionSubtitle({ agentCount: 2, draft: "  Ship the notes  " }), 'Enter sends "Ship the notes"');
+    assert.equal(chatSectionSubtitle({ agentCount: 1, draft: "Ship\nthe notes" }), 'Enter sends "Ship the notes"');
+
+    const subtitle = chatSectionSubtitle({ agentCount: 3, draft: "word ".repeat(40) });
+    assert.match(subtitle, /^Enter sends "/);
+    assert.equal(subtitle.endsWith('…"'), true);
+    assert.equal(subtitle.includes("word ".repeat(40).trim()), false);
   });
 });
 
