@@ -18,7 +18,7 @@
     {
       "name": "quick-message",
       "title": "Quick Message OpenBot",
-      "description": "Sends a message to your main OpenBot agent from the Raycast search bar.",
+      "description": "Sends a message directly to your main OpenBot agent from the Raycast search bar.",
       "mode": "no-view",
       "arguments": [
         {
@@ -26,12 +26,6 @@
           "placeholder": "Message",
           "type": "text",
           "required": true
-        },
-        {
-          "name": "agent",
-          "placeholder": "Agent (optional)",
-          "type": "text",
-          "required": false
         }
       ]
     },
@@ -44,6 +38,12 @@
         {
           "name": "message",
           "placeholder": "Message",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "agent",
+          "placeholder": "Agent (optional)",
           "type": "text",
           "required": false
         }
@@ -63,7 +63,7 @@
       "name": "defaultAgent",
       "type": "textfield",
       "title": "Default Agent",
-      "description": "Name or identifier Quick Message OpenBot uses when the Agent argument is empty.",
+      "description": "Name or identifier of the main agent Quick Message OpenBot sends to. Leave this empty to use the first authorized agent.",
       "required": false,
       "placeholder": "Ada"
     },

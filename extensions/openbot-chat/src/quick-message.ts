@@ -7,7 +7,6 @@ import { createProductionClient, raycastHistoryStore, readExtensionPreferences }
 
 type QuickMessageArguments = {
   message?: string;
-  agent?: string;
 };
 
 export default async function Command(props: LaunchProps<{ arguments: QuickMessageArguments }>) {
@@ -15,7 +14,6 @@ export default async function Command(props: LaunchProps<{ arguments: QuickMessa
     const preferences = readExtensionPreferences();
     const result = await performQuickMessage({
       message: props.arguments?.message ?? "",
-      argumentAgent: props.arguments?.agent,
       defaultAgent: preferences.defaultAgent,
       client: createProductionClient(preferences.automationFolder),
       store: raycastHistoryStore(),

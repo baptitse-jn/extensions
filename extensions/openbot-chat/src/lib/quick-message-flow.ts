@@ -6,9 +6,12 @@ import type { UserIssue } from "./types";
 
 export type QuickMessageOutcome = { ok: true; agentName: string; tracked: boolean } | { ok: false; issue: UserIssue };
 
+/**
+ * Quick Message always targets the main agent.
+ * The Default Agent preference wins when it matches. Otherwise the first authorized agent is used.
+ */
 export async function performQuickMessage(input: {
   message: string;
-  argumentAgent?: string;
   defaultAgent?: string;
   client: OpenBotClient;
   store: HistoryStore;
@@ -22,7 +25,6 @@ export async function performQuickMessage(input: {
   if (!agentsResult.ok) return { ok: false, issue: agentsResult.issue };
 
   const selection = selectAgent(agentsResult.value, {
-    argument: input.argumentAgent,
     preference: input.defaultAgent,
   });
   if (!selection.ok) {

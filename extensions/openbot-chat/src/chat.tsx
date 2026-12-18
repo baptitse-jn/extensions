@@ -1,16 +1,15 @@
 import { Action, ActionPanel, Color, Icon, Keyboard, LaunchProps, List, useNavigation } from "@raycast/api";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { PendingRequests } from "./components/pending-requests";
-import { SendMessage } from "./components/send-message";
+import { SendMessage, sendAndPresent } from "./components/send-message";
 import { SentMessages } from "./components/sent-messages";
 import { Unavailable } from "./components/unavailable";
 import type { OpenBotClient } from "./lib/client";
-import { COPY } from "./lib/messages";
+import { chatSectionSubtitle, COPY } from "./lib/messages";
 import { openInOpenBot, openReadme } from "./lib/open-target";
 import { needsYou } from "./lib/parsers";
 import { routineSubtitle } from "./lib/routines";
 import { createProductionClient, readExtensionPreferences } from "./lib/runtime";
-import { selectAgent } from "./lib/select-agent";
 import type { Agent, PendingSnapshot, UserIssue } from "./lib/types";
 
 type AgentRow = {
@@ -23,6 +22,7 @@ type LoadState =
 
 type ChatArguments = {
   message?: string;
+  agent?: string;
 };
 
 function AgentActions(props: {
@@ -32,24 +32,50 @@ function AgentActions(props: {
   draft: string;
   onReload: () => void;
 }) {
-  const { push } = useNavigation();
+  const { push, pop } = useNavigation();
+  const trimmedDraft = props.draft.trim();
 
   return (
     <ActionPanel>
-      <Action
-        title="Send Message"
-        icon={Icon.Message}
-        onAction={() =>
-          push(
+      {trimmedDraft ? (
+        <Action
+          title="Send Message"
+          icon={Icon.Message}
+          onAction={() =>
+            void sendAndPresent({
+              agent: props.agent,
+              text: trimmedDraft,
+              client: props.client,
+              waitForReply: props.waitForReply,
+              popOnFinish: false,
+              push,
+              pop,
+              shouldContinue: () => true,
+            })
+          }
+        />
+      ) : (
+        <Action.Push
+          title="Send Message"
+          icon={Icon.Message}
+          target={<SendMessage agent={props.agent} draft="" client={props.client} waitForReply={props.waitForReply} />}
+        />
+      )}
+      {trimmedDraft ? (
+        <Action.Push
+          title="Edit Message Before Sending"
+          icon={Icon.Pencil}
+          shortcut={{ modifiers: ["cmd", "shift"], key: "return" }}
+          target={
             <SendMessage
               agent={props.agent}
-              draft={props.draft}
+              draft={trimmedDraft}
               client={props.client}
               waitForReply={props.waitForReply}
             />
-          )
-        }
-      />
+          }
+        />
+      ) : null}
       <Action
         title="Show Sent Messages"
         icon={Icon.List}
@@ -73,12 +99,11 @@ function AgentActions(props: {
 }
 
 export default function Command(props: LaunchProps<{ arguments: ChatArguments }>) {
-  const draft = props.arguments?.message?.trim() ?? "";
+  const draft = (props.arguments.message ?? "").trim();
   const preferences = useMemo(() => readExtensionPreferences(), []);
   const client = useMemo(() => createProductionClient(preferences.automationFolder), [preferences.automationFolder]);
-  const { push } = useNavigation();
+  const [searchText, setSearchText] = useState(props.arguments.agent ?? "");
   const [state, setState] = useState<LoadState>({ phase: "loading" });
-  const openedDraft = useRef(false);
 
   const load = useCallback(async () => {
     setState({ phase: "loading" });
@@ -105,17 +130,6 @@ export default function Command(props: LaunchProps<{ arguments: ChatArguments }>
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (openedDraft.current || !draft || state.phase !== "ready" || state.rows.length === 0) return;
-    const selection = selectAgent(
-      state.rows.map((row) => row.agent),
-      { preference: preferences.defaultAgent }
-    );
-    if (!selection.ok) return;
-    openedDraft.current = true;
-    push(<SendMessage agent={selection.agent} draft={draft} client={client} waitForReply={preferences.waitForReply} />);
-  }, [client, draft, preferences.defaultAgent, preferences.waitForReply, push, state]);
-
   if (state.phase === "unavailable") {
     return <Unavailable issue={state.issue} onReload={() => void load()} />;
   }
@@ -123,7 +137,13 @@ export default function Command(props: LaunchProps<{ arguments: ChatArguments }>
   const rows = state.phase === "ready" ? state.rows : [];
 
   return (
-    <List isLoading={state.phase === "loading"} searchBarPlaceholder="Search agents">
+    <List
+      isLoading={state.phase === "loading"}
+      searchBarPlaceholder="Search agents"
+      searchText={searchText}
+      onSearchTextChange={setSearchText}
+      filtering={true}
+    >
       {state.phase === "ready" && rows.length === 0 ? (
         <List.EmptyView
           icon={Icon.Person}
@@ -142,7 +162,7 @@ export default function Command(props: LaunchProps<{ arguments: ChatArguments }>
           }
         />
       ) : (
-        <List.Section title="Agents" subtitle={`${rows.length}`}>
+        <List.Section title="Agents" subtitle={chatSectionSubtitle({ agentCount: rows.length, draft })}>
           {rows.map((row) => (
             <List.Item
               key={row.agent.id}
