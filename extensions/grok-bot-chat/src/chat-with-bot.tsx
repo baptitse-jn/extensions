@@ -4,17 +4,19 @@ import { BotActionPanel } from "./components/bot-actions";
 import { loadPresentation, readPreferences } from "./lib/catalog";
 import { defaultSendMethod } from "./lib/chat-plan";
 import { COPY } from "./lib/constants";
-import type { Presentation } from "./lib/present-bots";
+import { chatSectionSubtitle, type Presentation } from "./lib/present-bots";
 import type { SendMethod } from "./lib/types";
 
 type ChatArguments = {
   prompt?: string;
+  bot?: string;
 };
 
 export default function Command(props: LaunchProps<{ arguments: ChatArguments }>) {
-  const draft = props.arguments.prompt ?? "";
+  const draft = (props.arguments.prompt ?? "").trim();
   const preferences = readPreferences();
   const preferredMethod: SendMethod = preferences.defaultSendMethod === "webhook" ? "webhook" : "prompt-link";
+  const [searchText, setSearchText] = useState(props.arguments.bot ?? "");
   const [presentation, setPresentation] = useState<Presentation | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -39,7 +41,13 @@ export default function Command(props: LaunchProps<{ arguments: ChatArguments }>
   const notice = presentation?.screen === "list" ? presentation.notice : undefined;
 
   return (
-    <List isLoading={isLoading} searchBarPlaceholder="Search bots">
+    <List
+      isLoading={isLoading}
+      searchBarPlaceholder="Search bots"
+      searchText={searchText}
+      onSearchTextChange={setSearchText}
+      filtering={true}
+    >
       {!isLoading && screen === "not-installed" ? (
         <List.EmptyView
           icon={Icon.Download}
@@ -65,14 +73,7 @@ export default function Command(props: LaunchProps<{ arguments: ChatArguments }>
         />
       ) : null}
       {screen === "list" ? (
-        <List.Section
-          title="Grok Bots"
-          subtitle={
-            notice === "local-unreadable"
-              ? "Local data could not be read. Showing bots you added."
-              : `${bots.length} ${bots.length === 1 ? "bot" : "bots"}`
-          }
-        >
+        <List.Section title="Grok Bots" subtitle={chatSectionSubtitle({ botCount: bots.length, draft, notice })}>
           {bots.map((bot) => (
             <List.Item
               key={bot.id}

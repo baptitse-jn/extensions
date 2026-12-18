@@ -1,3 +1,4 @@
+import { previewText } from "./plain-text";
 import type { Bot, LocalBot, ManualBot, Message } from "./types";
 
 export type LocalReadResult = { status: "missing" } | { status: "unreadable" } | { status: "ok"; bots: LocalBot[] };
@@ -88,4 +89,21 @@ function messagesFromLocal(bots: LocalBot[]): Record<string, Message[]> {
   const messagesById: Record<string, Message[]> = {};
   for (const bot of bots) messagesById[bot.id] = bot.messages;
   return messagesById;
+}
+
+const DRAFT_PREVIEW_LIMIT = 72;
+
+/** Section subtitle for Chat with Grok Bot. A drafted message says that Enter sends it. */
+export function chatSectionSubtitle(input: { botCount: number; draft: string; notice?: "local-unreadable" }): string {
+  const trimmed = input.draft.trim();
+  if (!trimmed) {
+    if (input.notice === "local-unreadable") return "Local data could not be read. Showing bots you added.";
+    const label = input.botCount === 1 ? "bot" : "bots";
+    return `${input.botCount} ${label}`;
+  }
+
+  const preview = previewText(trimmed, DRAFT_PREVIEW_LIMIT) ?? "this message";
+  const send = `Enter sends "${preview}"`;
+  if (input.notice === "local-unreadable") return `${send}. Local data could not be read.`;
+  return send;
 }
