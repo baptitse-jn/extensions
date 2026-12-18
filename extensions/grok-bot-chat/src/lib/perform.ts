@@ -10,20 +10,6 @@ export async function performQuickPlan(plan: QuickPlan): Promise<void> {
     case "empty":
       await showToast({ style: Toast.Style.Failure, title: "Write a message first." });
       return;
-    case "not-found":
-      await showToast({
-        style: Toast.Style.Failure,
-        title: COPY.botNotFound,
-        message: "No bot matches that name or ID, so nothing was sent.",
-      });
-      return;
-    case "ambiguous":
-      await showToast({
-        style: Toast.Style.Failure,
-        title: COPY.botNotFound,
-        message: "More than one bot matches that name. Use the bot ID.",
-      });
-      return;
     case "webhook":
       await deliverWebhook(plan.target, plan.message, "hud");
       return;

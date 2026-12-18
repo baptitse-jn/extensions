@@ -1,93 +1,78 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { extractBotId, validateManualBot } from "../src/lib/bot-id";
-import { planChatSend } from "../src/lib/chat-plan";
+import { planChatMessage, planChatSend } from "../src/lib/chat-plan";
 import { COPY, PROMPT_CHARACTER_LIMIT } from "../src/lib/constants";
-import { resolveBotQuery, type KnownBot } from "../src/lib/match-bot";
-import { presentBots, type LocalReadResult } from "../src/lib/present-bots";
+import { chatSectionSubtitle, presentBots, type LocalReadResult } from "../src/lib/present-bots";
 import { planQuickMessage } from "../src/lib/quick-plan";
 import type { WebhookTarget } from "../src/lib/types";
 
 const webhook: WebhookTarget = { url: "https://example.com/hook", key: "test-key" };
-const ada: KnownBot = { id: "ada-id", name: "🤖 Ada", webhook };
-const bob: KnownBot = { id: "bob-id", name: "Bob" };
 
-test("matches a bot by id, full name, or name without a leading symbol", () => {
-  assert.equal(resolveBotQuery("", [ada], true).type, "primary");
-  assert.deepEqual(resolveBotQuery("ada-id", [ada, bob], true), { type: "bot", bot: ada });
-  assert.deepEqual(resolveBotQuery("ADA-ID", [ada], true), { type: "bot", bot: ada });
-  assert.deepEqual(resolveBotQuery("Ada", [ada, bob], true), { type: "bot", bot: ada });
-  assert.equal(resolveBotQuery("Nope", [ada, bob], true).type, "not-found");
-});
-
-test("treats a single token as an id only when the list is unavailable", () => {
-  assert.deepEqual(resolveBotQuery("bot_123456", [], false), { type: "unlisted-id", id: "bot_123456" });
-  assert.equal(resolveBotQuery("My Bot", [], false).type, "not-found");
-  assert.equal(resolveBotQuery("bot_123456", [ada], true).type, "not-found");
-});
-
-test("reports an ambiguous name and does not pick one", () => {
-  const twins: KnownBot[] = [
-    { id: "1", name: "Ada" },
-    { id: "2", name: "ada" },
-  ];
-  assert.equal(resolveBotQuery("Ada", twins, true).type, "ambiguous");
-});
-
-test("quick message uses the primary webhook, a bot webhook, or a full prompt link", () => {
+test("quick message always sends to the primary bot", () => {
   const sent = planQuickMessage({
     message: "  Ship the notes  ",
-    botQuery: " ",
-    bots: [],
-    listAvailable: false,
     primaryWebhook: webhook,
   });
   assert.deepEqual(sent, { action: "webhook", message: "Ship the notes", target: webhook });
 
-  const named = planQuickMessage({
+  const linked = planQuickMessage({ message: "Hello", primaryWebhook: null });
+  assert.deepEqual(linked, {
+    action: "deep-link",
     message: "Hello",
-    botQuery: "Bob",
-    bots: [ada, bob],
-    listAvailable: true,
-    primaryWebhook: webhook,
+    url: "grokbot://app/v1/prompt?text=Hello",
   });
-  assert.equal(named.action, "deep-link");
-  if (named.action !== "deep-link") return;
-  assert.equal(named.url, "grokbot://app/v1/prompt?id=bob-id&text=Hello");
-
-  const adaWebhook = planQuickMessage({
-    message: "Hello",
-    botQuery: "ada",
-    bots: [ada, bob],
-    listAvailable: true,
-    primaryWebhook: null,
-  });
-  assert.equal(adaWebhook.action, "webhook");
-  if (adaWebhook.action === "webhook") assert.equal(adaWebhook.target, webhook);
+  assert.equal(JSON.stringify(linked).includes("id="), false);
 });
 
 test("quick message copies an overlong prompt and does not build a link", () => {
   const message = "b".repeat(PROMPT_CHARACTER_LIMIT + 1);
-  const plan = planQuickMessage({
-    message,
-    botQuery: "",
-    bots: [],
-    listAvailable: false,
-    primaryWebhook: null,
-  });
+  const plan = planQuickMessage({ message, primaryWebhook: null });
   assert.deepEqual(plan, { action: "copy-too-long", message });
   assert.equal("url" in plan, false);
+
+  const viaWebhook = planQuickMessage({ message, primaryWebhook: webhook });
+  assert.equal(viaWebhook.action, "webhook");
+  if (viaWebhook.action === "webhook") assert.equal(viaWebhook.target, webhook);
 });
 
-test("an unknown bot sends nothing", () => {
-  const plan = planQuickMessage({
+test("quick message sends nothing when the message is blank", () => {
+  assert.deepEqual(planQuickMessage({ message: "   ", primaryWebhook: webhook }), { action: "empty" });
+  assert.deepEqual(planQuickMessage({ message: "", primaryWebhook: null }), { action: "empty" });
+});
+
+test("a drafted chat message is planned for immediate send to that bot", () => {
+  const linked = planChatMessage({ message: "  Hello  ", method: "prompt-link", botId: "bob-id", webhook });
+  assert.deepEqual(linked, {
+    action: "deep-link",
     message: "Hello",
-    botQuery: "Missing",
-    bots: [bob],
-    listAvailable: true,
-    primaryWebhook: webhook,
+    url: "grokbot://app/v1/prompt?id=bob-id&text=Hello",
   });
-  assert.deepEqual(plan, { action: "not-found" });
+
+  const background = planChatMessage({ message: "Hello", method: "webhook", botId: "ada-id", webhook });
+  assert.deepEqual(background, { action: "webhook", message: "Hello", target: webhook });
+
+  const blank = planChatMessage({ message: "  ", method: "webhook", botId: "ada-id", webhook });
+  assert.deepEqual(blank, { action: "empty" });
+});
+
+test("chat subtitle says Enter sends the drafted message", () => {
+  assert.equal(chatSectionSubtitle({ botCount: 2, draft: "" }), "2 bots");
+  assert.equal(chatSectionSubtitle({ botCount: 1, draft: "   " }), "1 bot");
+  assert.equal(chatSectionSubtitle({ botCount: 2, draft: "  Ship the notes  " }), 'Enter sends "Ship the notes"');
+  assert.equal(
+    chatSectionSubtitle({ botCount: 1, draft: "", notice: "local-unreadable" }),
+    "Local data could not be read. Showing bots you added."
+  );
+  assert.equal(
+    chatSectionSubtitle({ botCount: 4, draft: "Hello", notice: "local-unreadable" }),
+    'Enter sends "Hello". Local data could not be read.'
+  );
+
+  const subtitle = chatSectionSubtitle({ botCount: 3, draft: "word ".repeat(40) });
+  assert.match(subtitle, /^Enter sends "/);
+  assert.equal(subtitle.endsWith('…"'), true);
+  assert.equal(subtitle.includes("word ".repeat(40).trim()), false);
 });
 
 test("chat send falls back to a prompt link and refuses a shortened link", () => {

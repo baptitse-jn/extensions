@@ -28,6 +28,16 @@ export function planChatSend(input: {
   return { action: "empty" };
 }
 
+/** Plans Enter on a bot in Chat with Grok Bot. The compose form stays closed. */
+export function planChatMessage(input: {
+  message: string;
+  method: SendMethod;
+  botId: string;
+  webhook: WebhookTarget | null;
+}): ChatPlan {
+  return planChatSend(input);
+}
+
 export function defaultSendMethod(preference: string | undefined, hasWebhook: boolean): SendMethod {
   if (!hasWebhook) return "prompt-link";
   return preference === "webhook" ? "webhook" : "prompt-link";

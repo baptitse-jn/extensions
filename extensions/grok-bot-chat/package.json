@@ -18,7 +18,7 @@
     {
       "name": "quick-message",
       "title": "Quick Message Grok Bot",
-      "description": "Sends a message to your primary Grok Bot from the Raycast search bar.",
+      "description": "Sends a message directly to your primary Grok Bot from the Raycast search bar.",
       "mode": "no-view",
       "arguments": [
         {
@@ -26,12 +26,6 @@
           "placeholder": "Message",
           "type": "text",
           "required": true
-        },
-        {
-          "name": "bot",
-          "placeholder": "Bot (optional)",
-          "type": "text",
-          "required": false
         }
       ]
     },
@@ -43,7 +37,13 @@
       "arguments": [
         {
           "name": "prompt",
-          "placeholder": "Prompt",
+          "placeholder": "Message",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "bot",
+          "placeholder": "Bot (optional)",
           "type": "text",
           "required": false
         }
