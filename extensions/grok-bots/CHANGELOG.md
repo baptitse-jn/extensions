@@ -1,5 +1,12 @@
 # Grok Bots Changelog
 
+## [Quick Message, Primary Webhook, and Manual Bots] - {PR_MERGE_DATE}
+
+- Add Quick Message Grok Bot: send a prompt from the search bar to your primary Bot.
+- Add Primary Bot Webhook URL and Key preferences so Quick Message can send in the background.
+- Chat with Grok Bot accepts an optional Bot argument to filter the list, and Enter still sends a drafted prompt.
+- Add Bot and Remove Bot for Bots that aren't in Grok Bot's local list. If that list can't be read, Bots you added still appear.
+
 ## [Windows Support] - 2026-12-03
 
 - Added Windows support: Bots are read from `%APPDATA%\Grok Bot`.

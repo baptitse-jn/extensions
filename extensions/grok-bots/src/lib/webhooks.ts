@@ -1,4 +1,4 @@
-import { LocalStorage } from "@raycast/api";
+import { getPreferenceValues, LocalStorage } from "@raycast/api";
 
 /** A Grok Bot routine webhook: POST to `url` with `Authorization: Bearer <key>`. */
 export interface Webhook {
@@ -25,6 +25,31 @@ export async function saveWebhook(botId: string, webhook: Webhook | undefined): 
   if (webhook) all[botId] = webhook;
   else delete all[botId];
   await LocalStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+}
+
+export type PrimaryWebhookPreference =
+  { status: "unset" } | { status: "invalid"; message: string } | { status: "ok"; webhook: Webhook };
+
+/** Primary Bot webhook from extension preferences, used by Quick Message Grok Bot. */
+export function readPrimaryWebhookPreference(): PrimaryWebhookPreference {
+  const { primaryWebhookUrl, primaryWebhookKey } = getPreferenceValues<Preferences>();
+  const url = (primaryWebhookUrl ?? "").trim();
+  const key = normalizeKey(primaryWebhookKey ?? "");
+  if (!url && !key) return { status: "unset" };
+  if (!url || !key) {
+    return {
+      status: "invalid",
+      message: "Set both Primary Bot Webhook URL and Primary Bot Webhook Key, or leave both empty.",
+    };
+  }
+  try {
+    if (new URL(url).protocol !== "https:") {
+      return { status: "invalid", message: "Primary Bot Webhook URL must be an https:// URL." };
+    }
+  } catch {
+    return { status: "invalid", message: "Primary Bot Webhook URL must be an https:// URL." };
+  }
+  return { status: "ok", webhook: { url, key } };
 }
 
 /** Accepts the bare key, or the full "Authorization: Bearer …" header Grok Bot offers to copy. */

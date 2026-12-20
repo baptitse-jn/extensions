@@ -15,8 +15,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { runAppleScript } from "@raycast/utils";
-import type { Bot } from "./roster";
-import { postWebhook, type Webhook } from "./webhooks";
+import { loadRoster, type Bot } from "./roster";
+import { postWebhook, readPrimaryWebhookPreference, type Webhook } from "./webhooks";
 
 /** Grok Bot ignores deep-link text longer than this. */
 export const PROMPT_LIMIT = 1000;
@@ -27,8 +27,18 @@ export function promptLink(botId: string, text: string): string {
   return `grokbot://app/v1/prompt?id=${encodeURIComponent(botId)}&text=${encodeURIComponent(text)}`;
 }
 
+/** Prompt link with no Bot ID: Grok Bot opens the primary Bot. */
+export function primaryPromptLink(text: string): string {
+  return `grokbot://app/v1/prompt?text=${encodeURIComponent(text)}`;
+}
+
 export function chatLink(botId: string): string {
   return `grokbot://app/v1/agent?id=${encodeURIComponent(botId)}`;
+}
+
+/** Opens the primary Bot's chat without putting text in the link. */
+export function primaryChatLink(): string {
+  return "grokbot://app/v1/prompt";
 }
 
 /** Raycast Quicklink that asks for a prompt and opens it in this Bot. */
@@ -44,6 +54,101 @@ export interface DeliverOptions {
 }
 
 const done = (message: string) => showHUD(message, { popToRootType: PopToRootType.Immediate, clearRootSearch: true });
+
+/**
+ * Sends `prompt` to the primary Bot. Quick Message always uses this path:
+ * the primary webhook preference when one is set, otherwise a prompt link with no Bot ID.
+ */
+export async function deliverToPrimaryBot(prompt: string): Promise<boolean> {
+  const { autoSend, useWebhooks, dataDir } = getPreferenceValues<Preferences>();
+  const text = prompt.trim();
+  if (!text) {
+    await showToast({ style: Toast.Style.Failure, title: "Write a prompt first" });
+    return false;
+  }
+
+  if (useWebhooks) {
+    const primary = readPrimaryWebhookPreference();
+    if (primary.status === "invalid") {
+      await showToast({ style: Toast.Style.Failure, title: "Primary webhook isn't ready", message: primary.message });
+      return false;
+    }
+    if (primary.status === "ok") {
+      const toast = await showToast({ style: Toast.Style.Animated, title: "Sending to your primary Bot…" });
+      try {
+        await postWebhook(primary.webhook, text);
+        await done("Sent to your primary Bot. The reply will show in Grok Bot.");
+        return true;
+      } catch (error) {
+        toast.style = Toast.Style.Failure;
+        toast.title = "Webhook didn't start a run";
+        toast.message = error instanceof Error ? error.message : String(error);
+        toast.primaryAction = {
+          title: "Open in Grok Bot Instead",
+          onAction: () => void deliverPrimaryViaApp(text, autoSend, dataDir),
+        };
+        return false;
+      }
+    }
+  }
+
+  return deliverPrimaryViaApp(text, autoSend, dataDir);
+}
+
+async function deliverPrimaryViaApp(text: string, autoSend: boolean, dataDir?: string): Promise<boolean> {
+  if (text.length > PROMPT_LIMIT) {
+    await Clipboard.copy(text);
+    await open(primaryChatLink());
+    await done(`Prompt is over ${PROMPT_LIMIT.toLocaleString()} characters. Copied it, so paste it into the chat.`);
+    return true;
+  }
+
+  if (!autoSend) {
+    await open(primaryPromptLink(text));
+    await done("Opened your primary Bot in Grok Bot");
+    return true;
+  }
+
+  const sendOnModEnter = await primarySendOnModEnter(dataDir);
+  const isWindows = process.platform === "win32";
+  await closeMainWindow({
+    clearRootSearch: true,
+    popToRootType: isWindows ? PopToRootType.Suspended : PopToRootType.Immediate,
+  });
+  await open(primaryPromptLink(text));
+  try {
+    const trace = await pressSend(text, sendOnModEnter);
+    await writeLog(`sent to primary Bot: ${trace}`);
+    await showHUD("Sent to your primary Bot");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await writeLog(`FAILED for primary Bot: ${message}`);
+    if (message.includes(DRAFT_MISMATCH)) {
+      await showHUD("Your primary Bot's message box holds different text, so nothing was sent. Check it in Grok Bot.");
+    } else if (message.includes(UNVERIFIED)) {
+      await showHUD("Prompt is in Grok Bot, but auto-send couldn't confirm it, so press Return there to send it.");
+    } else if (/-1743|Not authorized to send Apple events/i.test(message)) {
+      await showHUD(
+        "Prompt is in Grok Bot. To auto-send, allow Raycast → System Events in Privacy & Security → Automation.",
+      );
+    } else if (/not allowed|assistive|\(1002\)|-25211/i.test(message)) {
+      await showHUD("Prompt is in Grok Bot. To auto-send, allow Raycast in Privacy & Security → Accessibility.");
+    } else {
+      await showHUD("Prompt is in Grok Bot, but auto-send didn't press Return. Details are in auto-send.log.");
+    }
+  }
+  if (isWindows) await popToRoot({ clearSearchBar: true });
+  return true;
+}
+
+async function primarySendOnModEnter(dataDir?: string): Promise<boolean> {
+  try {
+    const roster = await loadRoster(dataDir);
+    return roster.sendOnModEnter;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Sends `prompt` to `bot`: through its routine webhook when one is set,

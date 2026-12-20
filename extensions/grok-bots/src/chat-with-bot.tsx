@@ -13,9 +13,10 @@ import {
 } from "@raycast/api";
 import { useCachedPromise, useCachedState, useFrecencySorting } from "@raycast/utils";
 import { useMemo, useState } from "react";
-import { ComposeForm, WebhookForm } from "./components/forms";
+import { AddBotForm, ComposeForm, WebhookForm } from "./components/forms";
 import { chatMarkdown } from "./lib/chat-markdown";
 import { chatLink, deliver, promptLink, PROMPT_LIMIT, quicklinkFor } from "./lib/deliver";
+import { loadManualBots, mergeManualBots, removeManualBot } from "./lib/manual-bots";
 import { type Bot, filterBots, loadRoster } from "./lib/roster";
 import { loadWebhooks, saveWebhook } from "./lib/webhooks";
 
@@ -69,20 +70,27 @@ function groupBots(bots: Bot[], sortOrder: SortOrder, title: string): { title: s
 
 export default function Command(props: LaunchProps<{ arguments: Arguments.ChatWithBot }>) {
   const promptArg = props.arguments.prompt?.trim() ?? "";
+  const botArg = props.arguments.bot?.trim() ?? "";
   const { showHidden, dataDir, sortOrder } = getPreferenceValues<Preferences.ChatWithBot>();
   // The recent-messages panel; remembered between launches.
   const [showingDetail, setShowingDetail] = useCachedState("show-recent-messages", false);
 
   // Read Grok Bot's roster fresh on every launch (the last result shows instantly while it loads).
   const roster = useCachedPromise(loadRoster, [dataDir], { keepPreviousData: true });
+  const manuals = useCachedPromise(loadManualBots, []);
   const webhooks = useCachedPromise(loadWebhooks, []);
-  const [searchText, setSearchText] = useState("");
+  const [searchText, setSearchText] = useState(botArg);
 
   const sendOnModEnter = roster.data?.sendOnModEnter ?? false;
-  const bots = useMemo(
-    () => (roster.data?.bots ?? []).filter((bot) => showHidden || !bot.isHidden),
-    [roster.data, showHidden],
-  );
+  const rosterFailed = Boolean(roster.error && !roster.data);
+  const bots = useMemo(() => {
+    const local = (roster.data?.bots ?? []).filter((bot) => showHidden || !bot.isHidden);
+    return mergeManualBots(local, manuals.data ?? []);
+  }, [roster.data, manuals.data, showHidden]);
+  const reloadBots = () => {
+    roster.revalidate();
+    manuals.revalidate();
+  };
   const filtered = useMemo(() => filterBots(bots, searchText), [bots, searchText]);
   const { data: byUse, visitItem, resetRanking } = useFrecencySorting(filtered, { key: (bot) => bot.id });
   const sorted = useMemo(() => {
@@ -97,7 +105,8 @@ export default function Command(props: LaunchProps<{ arguments: Arguments.ChatWi
         return byUse;
     }
   }, [filtered, byUse, sortOrder]);
-  const groups = groupBots(sorted, sortOrder, promptArg ? `Prompt: ${preview(promptArg)}` : "Bots");
+  const listTitle = promptArg ? `Prompt: ${preview(promptArg)}` : rosterFailed ? "Added Bots" : "Bots";
+  const groups = groupBots(sorted, sortOrder, listTitle);
 
   const sendTo = (bot: Bot, prompt: string) =>
     void (async () => {
@@ -107,33 +116,44 @@ export default function Command(props: LaunchProps<{ arguments: Arguments.ChatWi
 
   return (
     <List
-      isLoading={roster.isLoading}
+      isLoading={roster.isLoading || manuals.isLoading}
       isShowingDetail={showingDetail && sorted.length > 0}
       filtering={false}
       searchText={searchText}
       onSearchTextChange={setSearchText}
       searchBarPlaceholder={promptArg ? "Which Bot should get this prompt?" : "Search your Grok Bots…"}
     >
-      {roster.error && !roster.data ? (
+      {rosterFailed && bots.length === 0 ? (
         <List.EmptyView
           icon={Icon.ExclamationMark}
           title="Couldn't load your Grok Bots"
-          description={roster.error.message}
+          description={roster.error?.message}
           actions={
             <ActionPanel>
-              <Action title="Try Again" icon={Icon.ArrowClockwise} onAction={roster.revalidate} />
+              <Action title="Try Again" icon={Icon.ArrowClockwise} onAction={reloadBots} />
+              <Action.Push title="Add Bot…" icon={Icon.Plus} target={<AddBotForm onSaved={manuals.revalidate} />} />
             </ActionPanel>
           }
         />
-      ) : roster.isLoading ? null : (
+      ) : roster.isLoading || manuals.isLoading ? null : (
         <List.EmptyView
           icon={Icon.MagnifyingGlass}
           title="No matching Bots"
           description={`No Bot name has a word starting with "${searchText}".`}
+          actions={
+            <ActionPanel>
+              <Action.Push title="Add Bot…" icon={Icon.Plus} target={<AddBotForm onSaved={manuals.revalidate} />} />
+              <Action title="Reload Bots" icon={Icon.ArrowClockwise} onAction={reloadBots} />
+            </ActionPanel>
+          }
         />
       )}
       {groups.map((group) => (
-        <List.Section key={group.title} title={group.title} subtitle={String(group.bots.length)}>
+        <List.Section
+          key={group.title}
+          title={group.title}
+          subtitle={rosterFailed ? "Couldn't read Grok Bot's list" : String(group.bots.length)}
+        >
           {group.bots.map((bot) => {
             const webhook = webhooks.data?.[bot.id];
             const accessories: List.Item.Accessory[] = [];
@@ -146,6 +166,7 @@ export default function Command(props: LaunchProps<{ arguments: Arguments.ChatWi
             if (!showingDetail && bot.isGroup) accessories.push({ tag: "Group" });
             if (!showingDetail && bot.isHidden)
               accessories.push({ icon: Icon.EyeDisabled, tooltip: "Hidden from sidebar" });
+            if (!showingDetail && bot.isManual) accessories.push({ tag: "Added", tooltip: "Added by hand" });
             if (!showingDetail && bot.lastActivityAt)
               accessories.push({
                 date: new Date(bot.lastActivityAt),
@@ -242,6 +263,26 @@ export default function Command(props: LaunchProps<{ arguments: Arguments.ChatWi
                         }}
                         quicklink={{ name: `Ask ${bot.displayName}`, link: quicklinkFor(bot) }}
                       />
+                      <Action.Push
+                        title="Add Bot…"
+                        icon={Icon.Plus}
+                        target={<AddBotForm onSaved={manuals.revalidate} />}
+                      />
+                      {bot.isManual && (
+                        <Action
+                          title="Remove Bot"
+                          icon={Icon.Trash}
+                          style={Action.Style.Destructive}
+                          onAction={async () => {
+                            await removeManualBot(bot.id);
+                            manuals.revalidate();
+                            await showToast({
+                              style: Toast.Style.Success,
+                              title: `Removed ${bot.firstName}`,
+                            });
+                          }}
+                        />
+                      )}
                     </ActionPanel.Section>
                     <ActionPanel.Section title="Copy">
                       <Action.CopyToClipboard
@@ -258,7 +299,7 @@ export default function Command(props: LaunchProps<{ arguments: Arguments.ChatWi
                         title="Reload Bots"
                         icon={Icon.ArrowClockwise}
                         shortcut={Keyboard.Shortcut.Common.Refresh}
-                        onAction={roster.revalidate}
+                        onAction={reloadBots}
                       />
                       {sortOrder === "frequent" && (
                         <Action

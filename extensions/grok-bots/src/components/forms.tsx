@@ -2,6 +2,7 @@ import { Action, ActionPanel, Form, getPreferenceValues, Icon, showToast, Toast,
 import { FormValidation, useForm } from "@raycast/utils";
 import { useRef, useState } from "react";
 import { deliver, PROMPT_LIMIT } from "../lib/deliver";
+import { saveManualBot, validateManualBot } from "../lib/manual-bots";
 import type { Bot } from "../lib/roster";
 import { normalizeKey, saveWebhook, type Webhook } from "../lib/webhooks";
 
@@ -135,6 +136,50 @@ export function WebhookForm(props: { bot: Bot; webhook?: Webhook; onSaved: () =>
       <Form.TextField {...itemProps.url} title="POST to" placeholder="https://…" />
       <Form.PasswordField {...itemProps.key} title="Key" placeholder="Key or full Authorization header" />
       <Form.Description text='Raycast posts {"prompt": "…", "source": "raycast"}. The Bot replies in its Grok Bot chat.' />
+    </Form>
+  );
+}
+
+export function AddBotForm(props: { onSaved: () => void }) {
+  const { pop } = useNavigation();
+  const saving = useSingleFlight();
+
+  const { handleSubmit, itemProps } = useForm<{ name: string; botId: string }>({
+    validation: {
+      name: FormValidation.Required,
+      botId: (value) => (validateManualBot("Bot", value ?? "") ? undefined : "Paste the Bot ID, or the share link"),
+    },
+    onSubmit: (form) =>
+      saving.run(async () => {
+        const bot = validateManualBot(form.name, form.botId);
+        if (!bot) {
+          await showToast({
+            style: Toast.Style.Failure,
+            title: "Enter a name and a Bot ID",
+            message: "Paste the Bot ID, or the share link from the Bot's name menu.",
+          });
+          return;
+        }
+        await saveManualBot(bot);
+        await showToast({ style: Toast.Style.Success, title: `Added ${bot.name}` });
+        props.onSaved();
+        pop();
+      }),
+  });
+
+  return (
+    <Form
+      isLoading={saving.busy}
+      navigationTitle="Add Bot"
+      actions={
+        <ActionPanel>
+          <Action.SubmitForm title="Add Bot" icon={Icon.Plus} onSubmit={handleSubmit} />
+        </ActionPanel>
+      }
+    >
+      <Form.TextField {...itemProps.name} title="Name" placeholder="Ada" />
+      <Form.TextField {...itemProps.botId} title="Bot ID" placeholder="Bot ID or share link" />
+      <Form.Description text="In Grok Bot, click the Bot's name, choose Share, then Copy link. Paste that link or the ID at the end of it." />
     </Form>
   );
 }

@@ -31,6 +31,8 @@ export interface Bot {
   recentMessages?: ChatMessage[];
   /** Position in Grok Bot's sidebar: pinned Bots, then Bots outside sections, then each section in order. */
   sidebarOrder: number;
+  /** True when the Bot was added by hand in this extension, not read from Grok Bot's local list. */
+  isManual?: boolean;
 }
 
 /** One message between you and a Bot, from Grok Bot's cached chat. */

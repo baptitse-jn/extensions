@@ -4,9 +4,12 @@ Send a prompt to any of your Grok Bots from Raycast.
 
 ```
 Chat with Grok Bot   [summarize this week's AI news]
+Quick Message Grok Bot   [summarize this week's AI news]
 ```
 
-Run **Chat with Grok Bot** with an optional prompt. It opens a list of your Bots. Type to filter (`ad` → *Ada · Research Bot*), then press ↩ to send the prompt to the Bot you select. If you didn't give a prompt, ↩ opens a form for writing one. Each Bot shows a preview of its latest message to you, plus unread counts and pins. Press ⌘Y (Ctrl+Y on Windows, **Show Recent Messages**) to open a side panel with the selected Bot's recent chat, newest first, so you can see where things left off; it stays open until you close it.
+Run **Chat with Grok Bot** with an optional prompt and an optional Bot name. It opens a list of your Bots. Type to filter (`ad` → *Ada · Research Bot*), then press ↩ to send the prompt to the Bot you select. If you didn't give a prompt, ↩ opens a form for writing one. Each Bot shows a preview of its latest message to you, plus unread counts and pins. Press ⌘Y (Ctrl+Y on Windows, **Show Recent Messages**) to open a side panel with the selected Bot's recent chat, newest first, so you can see where things left off; it stays open until you close it.
+
+**Quick Message Grok Bot** has only the **Message** field. It always writes to your primary Bot. If **Primary Bot Webhook URL** and **Primary Bot Webhook Key** are set, the prompt is sent in the background. Otherwise Grok Bot opens on the primary Bot, using the same auto-send setting as Chat with Grok Bot. A prompt link without a Bot ID does nothing until a primary Bot is set. In Grok Bot, the primary Bot is marked with a star in the sidebar.
 
 Choose how Bots are ordered with **Sort Bots By** in the extension's preferences: **Most Used** (default), **Latest Activity**, **Grok Bot Sidebar Order** (grouped into your Grok Bot sidebar sections), or **Name**.
 
@@ -45,7 +48,7 @@ Don't want auto-send? Turn off **Send automatically** in the extension's prefere
 | --- | --- | --- |
 | **Prompt link + auto-send** (default) | Opens Grok Bot's [prompt link](https://docs.x.ai/grok-bot/deep-links), which puts your prompt in the Bot's message box, then presses Return (or ⌘Return / Ctrl+Enter, if Grok Bot sends that way). | On macOS, the two permissions above. |
 | **Prompt link only** | Same, but you press Return in Grok Bot yourself. | Turn off **Send automatically**. |
-| **Routine webhook** | POSTs `{"prompt": "…", "source": "raycast"}` to one of the Bot's [routine webhooks](https://docs.x.ai/grok-bot/skills-routines-and-automations). The Bot runs in the background and replies in its chat. Grok Bot doesn't open. | **Set Up Webhook…** (⌘⇧W, Ctrl+Shift+W on Windows) on a Bot. |
+| **Routine webhook** | POSTs `{"prompt": "…", "source": "raycast"}` to one of the Bot's [routine webhooks](https://docs.x.ai/grok-bot/skills-routines-and-automations). The Bot runs in the background and replies in its chat. Grok Bot doesn't open. | **Set Up Webhook…** (⌘⇧W, Ctrl+Shift+W on Windows) on a Bot. For Quick Message, set **Primary Bot Webhook URL** and **Primary Bot Webhook Key** in preferences. |
 
 - Prompt links can carry up to 1,000 characters. For a longer prompt, the extension copies it to your clipboard and opens the chat for you to paste it.
 - The first time a prompt link opens, Grok Bot may ask you to confirm it ("This message came from a link"). Turn that confirmation off so auto-send works.
@@ -55,13 +58,14 @@ Don't want auto-send? Turn off **Send automatically** in the extension's prefere
 
 - **Open Chat in Grok Bot** (⌘O, Ctrl+O on Windows)
 - **Create Quicklink for <Bot>** (⌘⇧L, Ctrl+Shift+L on Windows): adds a Raycast Quicklink, like `Ask Ada {Prompt}`, for a Bot you message often.
+- **Add Bot…**: save a name and ID when a Bot is missing from the local list. **Remove Bot** deletes only that saved entry.
 - **Copy Bot ID**, **Copy Prompt Link**
 
 ## How your Bots are found
 
 Grok Bot doesn't offer a public API for listing Bots, so the extension reads the Bot list that the Grok Bot desktop app keeps on your computer in `~/Library/Application Support/Grok Bot` (macOS) or `%APPDATA%\Grok Bot` (Windows). It only reads, and never changes, the Bot list (names, avatars, pins, sections and unread counts) and the recent messages Grok Bot has saved for each chat, which it uses for the previews and the recent-messages panel. Messages between Bots aren't shown. Images in messages appear as `[image]` placeholders and are never downloaded. The list is reloaded every time you run the command; if you add or rename a Bot while the list is open, use **Reload Bots** (⌘R, Ctrl+R on Windows).
 
-This relies on how the current Grok Bot app stores that list, not on a documented format, so a Grok Bot update can break it. If that happens, the command shows "Couldn't load your Grok Bots" instead of a wrong list. If Grok Bot keeps its data somewhere else, set **Grok Bot Data Folder** in the extension's preferences.
+This relies on how the current Grok Bot app stores that list, not on a documented format, so a Grok Bot update can break it. If that happens, the command shows "Couldn't load your Grok Bots" instead of a wrong list. You can still **Add Bot…** with a name and ID. To copy a Bot ID in Grok Bot, click the Bot's name, choose **Share**, then **Copy link**. The ID is the last part of the link. If Grok Bot keeps its data somewhere else, set **Grok Bot Data Folder** in the extension's preferences.
 
 ## Privacy
 

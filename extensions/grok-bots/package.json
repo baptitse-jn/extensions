@@ -6,7 +6,8 @@
   "icon": "extension-icon.png",
   "author": "stanleybogode",
   "contributors": [
-    "Shrp"
+    "Shrp",
+    "baptiste-jn"
   ],
   "categories": [
     "Productivity",
@@ -29,6 +30,26 @@
           "type": "text",
           "placeholder": "Prompt",
           "required": false
+        },
+        {
+          "name": "bot",
+          "type": "text",
+          "placeholder": "Bot",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "quick-message",
+      "title": "Quick Message Grok Bot",
+      "description": "Send a prompt to your primary Grok Bot from the search bar.",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "message",
+          "type": "text",
+          "placeholder": "Message",
+          "required": true
         }
       ]
     }
@@ -92,6 +113,21 @@
       "type": "directory",
       "title": "Grok Bot Data Folder",
       "description": "Only needed if Grok Bot stores its data somewhere other than ~/Library/Application Support/Grok Bot (macOS) or %APPDATA%\\Grok Bot (Windows).",
+      "required": false
+    },
+    {
+      "name": "primaryWebhookUrl",
+      "type": "textfield",
+      "title": "Primary Bot Webhook URL",
+      "description": "Routine webhook URL for your primary Bot. Quick Message Grok Bot uses it to send in the background.",
+      "placeholder": "https://",
+      "required": false
+    },
+    {
+      "name": "primaryWebhookKey",
+      "type": "password",
+      "title": "Primary Bot Webhook Key",
+      "description": "Bearer key for the primary Bot webhook. Raycast stores it as a password.",
       "required": false
     }
   ],
